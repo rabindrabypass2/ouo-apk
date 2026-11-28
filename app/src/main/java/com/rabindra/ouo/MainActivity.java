@@ -236,7 +236,7 @@ public class MainActivity extends AppCompatActivity {
         "        window.location.replace = function(u) {\n" +
         "            if (!u) return;\n" +
         "            var s = (u + '').toLowerCase();\n" +
-        "            if (s.indexOf('/') === 0 || s.indexOf('ouo.io') !== -1 || s.indexOf('ouo.press') !== -1 || s.indexOf('cloudflare.com') !== -1) {\n" +
+        "            if ((s.indexOf('/') === 0 && s.indexOf('//') !== 0) || s.indexOf('ouo.io') !== -1 || s.indexOf('ouo.press') !== -1 || s.indexOf('cloudflare.com') !== -1) {\n" +
         "                if (_origReplace) _origReplace.call(window.location, u);\n" +
         "                else window.location.href = u;\n" +
         "            }\n" +
@@ -246,7 +246,8 @@ public class MainActivity extends AppCompatActivity {
         "            while (t && t !== document) {\n" +
         "                if (t.tagName === 'A' && t.href) {\n" +
         "                    var h = (t.href + '').toLowerCase();\n" +
-        "                    if (h.indexOf('ouo.io') === -1 && h.indexOf('ouo.press') === -1 && !(t.closest && (t.closest('#form-go') || t.closest('#form-captcha')))) {\n" +
+        "                    var allowA = (h.indexOf('ouo.io') !== -1 || h.indexOf('ouo.press') !== -1) && h.indexOf('/auth/') === -1 && h.indexOf('/rates') === -1;\n" +
+        "                    if (!allowA && !(t.closest && (t.closest('#form-go') || t.closest('#form-captcha')))) {\n" +
         "                        e.preventDefault();\n" +
         "                        e.stopPropagation();\n" +
         "                        return false;\n" +
@@ -260,7 +261,9 @@ public class MainActivity extends AppCompatActivity {
         "    } catch(e){}\n" +
         "})();";
 
-    // Zero-leak OUO script (console bridge instead of AndroidBridge, zero active Turnstile solving)
+    // Zero-leak OUO script matching authentic OUO view-counting timing:
+    // Page 1 (#form-captcha): wait for Adscore v-token + 2.5s timer unlock + Turnstile token -> submit naturally to /go/
+    // Page 2 (#form-go): wait for genuine 3s countdown unlock -> mark STEP2 -> submit naturally to /xreallcygo/ -> destination
     private static final String SCRIPT_OUO =
         "(function(){\n" +
         "    var _oi = Symbol.for('_ouo_sc');\n" +
@@ -274,24 +277,9 @@ public class MainActivity extends AppCompatActivity {
         "        };\n" +
         "    })();\n" +
         "\n" +
-        "    var O = location.origin,\n" +
-        "    q = function(s, r) { return (r || document).querySelector(s); },\n" +
-        "    D = function(id, r) { return (r || document).getElementById(id); },\n" +
-        "    V = function(n, r) { var e = q('input[name=\"' + n + '\"]', r); return e ? e.value : ''; },\n" +
-        "    A = function(u) { if (!u) return location.href; return u.charAt(0) === '/' ? O + u : u; },\n" +
-        "    N = function(u, d) {\n" +
-        "        var f = document.createElement('form');\n" +
-        "        f.method = 'POST';\n" +
-        "        f.action = A(u);\n" +
-        "        f.style.display = 'none';\n" +
-        "        for (var k in d) {\n" +
-        "            var i = document.createElement('input');\n" +
-        "            i.type = 'hidden'; i.name = k; i.value = d[k];\n" +
-        "            f.appendChild(i);\n" +
-        "        }\n" +
-        "        document.body.appendChild(f);\n" +
-        "        HTMLFormElement.prototype.submit.call(f);\n" +
-        "    };\n" +
+        "    var q = function(s, r) { return (r || document).querySelector(s); },\n" +
+        "        D = function(id, r) { return (r || document).getElementById(id); },\n" +
+        "        V = function(n, r) { var e = q('input[name=\"' + n + '\"]', r); return e ? e.value : ''; };\n" +
         "\n" +
         "    function isChallengePage() {\n" +
         "        try {\n" +
@@ -308,19 +296,24 @@ public class MainActivity extends AppCompatActivity {
         "\n" +
         "    function stripAds() {\n" +
         "        try {\n" +
-        "            document.querySelectorAll('iframe[src*=\"ads\"],iframe[src*=\"pop\"],ins.adsbygoogle,.ads-overlay,.pop-overlay').forEach(function(e){ try { e.remove(); } catch(ex){} });\n" +
-        "            var b = D('btn-main');\n" +
-        "            if (b) { b.className = 'btn btn-main'; b.disabled = false; b.removeAttribute('disabled'); }\n" +
-        "            var t = D('timer');\n" +
-        "            if (t) t.textContent = '0';\n" +
-        "            var c = D('countdown');\n" +
-        "            if (c) c.className = 'countdown end';\n" +
+        "            document.querySelectorAll('iframe[src*=\"pubadx\"],iframe[src*=\"runative\"],iframe[src*=\"weedsyearday\"],iframe[src*=\"srvqk\"],iframe[src*=\"ads\"],iframe[src*=\"pop\"],ins.adsbygoogle,[id^=\"bg-ssp-\"],[id^=\"rn_ad_\"],.ads-overlay,.pop-overlay').forEach(function(e){ try { e.remove(); } catch(ex){} });\n" +
+        "            document.querySelectorAll('div,section,aside').forEach(function(e){\n" +
+        "                try {\n" +
+        "                    var s = getComputedStyle(e);\n" +
+        "                    if (s.position === 'fixed' && (s.zIndex === 'auto' ? 0 : +s.zIndex) >= 9990 && e.offsetWidth > innerWidth * 0.5 && e.offsetHeight > innerHeight * 0.4) {\n" +
+        "                        e.remove();\n" +
+        "                    }\n" +
+        "                } catch(ex){}\n" +
+        "            });\n" +
+        "            document.documentElement.style.overflow = '';\n" +
+        "            if (document.body) document.body.style.overflow = '';\n" +
         "        } catch(e){}\n" +
         "    }\n" +
         "\n" +
         "    try { window.blurred = false; window.onblur = null; setInterval(function(){ window.blurred = false; }, 300); } catch(e){}\n" +
         "\n" +
-        "    var destSent = false, step1Running = false, step2Sent = false, pollTimer = null, waitCapLogged = false;\n" +
+        "    var pageStartMs = Date.now();\n" +
+        "    var destSent = false, step1Sent = false, step2Sent = false, pollTimer = null, waitCapLogged = false, waitAdscoreLogged = false, waitStep2Logged = false;\n" +
         "\n" +
         "    function checkDestination() {\n" +
         "        if (destSent) return true;\n" +
@@ -334,6 +327,16 @@ public class MainActivity extends AppCompatActivity {
         "        return false;\n" +
         "    }\n" +
         "\n" +
+        "    function clickButtonAndSubmit(btn, form) {\n" +
+        "        try { btn.focus(); } catch(e){}\n" +
+        "        try { btn.dispatchEvent(new MouseEvent('mouseover', {bubbles: true, cancelable: true, view: window})); } catch(e){}\n" +
+        "        try { btn.dispatchEvent(new MouseEvent('mousedown', {bubbles: true, cancelable: true, view: window})); } catch(e){}\n" +
+        "        try { btn.dispatchEvent(new MouseEvent('mouseup', {bubbles: true, cancelable: true, view: window})); } catch(e){}\n" +
+        "        try { btn.click(); } catch(e){\n" +
+        "            try { HTMLFormElement.prototype.submit.call(form); } catch(ex){}\n" +
+        "        }\n" +
+        "    }\n" +
+        "\n" +
         "    function pollFlow() {\n" +
         "        try {\n" +
         "            if (checkDestination()) return;\n" +
@@ -343,59 +346,60 @@ public class MainActivity extends AppCompatActivity {
         "                return;\n" +
         "            }\n" +
         "\n" +
+        "            // Step 2 Page (/go/<slug> -> 3s countdown -> Get Link)\n" +
         "            var f2 = D('form-go');\n" +
         "            if (f2 && !step2Sent) {\n" +
+        "                var b2 = D('btn-main', f2) || D('btn-main');\n" +
+        "                var tmr = D('timer');\n" +
+        "                var ready2 = b2 && !b2.disabled && !b2.classList.contains('disabled') && (!tmr || tmr.textContent.trim() === '0' || (Date.now() - pageStartMs) >= 3200);\n" +
+        "                if (!ready2) {\n" +
+        "                    if (!waitStep2Logged) { waitStep2Logged = true; _emit('STATUS', 'OUO Step 2: Waiting 3s timer...'); }\n" +
+        "                    return;\n" +
+        "                }\n" +
         "                step2Sent = true;\n" +
         "                if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }\n" +
-        "                _emit('STATUS', 'OUO Step 2: Submitting form-go...');\n" +
+        "                _emit('STATUS', 'OUO Step 2: Clicking Get Link...');\n" +
         "                _emit('STEP2');\n" +
         "                setTimeout(function(){\n" +
-        "                    N(f2.getAttribute('action'), { '_token': V('_token', f2), 'x-token': V('x-token', f2) });\n" +
+        "                    clickButtonAndSubmit(b2, f2);\n" +
         "                }, 350 + Math.floor(Math.random() * 350));\n" +
         "                return;\n" +
         "            }\n" +
         "\n" +
+        "            // Step 1 Page (/<slug> -> Adscore + 2.5s timer + Turnstile -> /go/<slug>)\n" +
         "            var f1 = D('form-captcha');\n" +
-        "            if (!f1 || step1Running) return;\n" +
-        "            var hasTsWidget = !!q('.cf-turnstile, input[name=\"cf-turnstile-response\"], #x-token', f1);\n" +
-        "            var tok = (D('x-token') && D('x-token').value) || V('cf-turnstile-response', f1) || '';\n" +
-        "            if (hasTsWidget && (!tok || tok.length < 10)) {\n" +
-        "                if (!waitCapLogged) { waitCapLogged = true; _emit('STATUS', 'OUO Step 1: Complete Turnstile / wait...'); }\n" +
+        "            if (!f1 || step1Sent) return;\n" +
+        "            var b1 = D('btn-main', f1) || D('btn-main');\n" +
+        "            var vtok = V('v-token', f1);\n" +
+        "            var elapsed = Date.now() - pageStartMs;\n" +
+        "            if ((!vtok || vtok === 'vm') && elapsed < 6500) {\n" +
+        "                if (!waitAdscoreLogged) { waitAdscoreLogged = true; _emit('STATUS', 'OUO Step 1: Verifying Adscore...'); }\n" +
         "                return;\n" +
         "            }\n" +
-        "\n" +
-        "            step1Running = true;\n" +
-        "            _emit('STATUS', 'OUO Step 1: Submitting...');\n" +
-        "            var d = { '_token': V('_token', f1), 'x-token': tok, 'v-token': V('v-token', f1) };\n" +
-        "            if (tok) d['cf-turnstile-response'] = tok;\n" +
-        "            fetch(A(f1.getAttribute('action')), {\n" +
-        "                method: 'POST',\n" +
-        "                credentials: 'include',\n" +
-        "                headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },\n" +
-        "                body: new URLSearchParams(d)\n" +
-        "            }).then(function(r){ return r.text(); }).then(function(htmlText){\n" +
-        "                _emit('STATUS', 'Step 1 Done -> Parsing Step 2...');\n" +
-        "                var p = new DOMParser().parseFromString(htmlText, 'text/html');\n" +
-        "                var g = D('form-go', p) || p.querySelector('form[action*=\"xreallcygo\"]');\n" +
-        "                var t = V('_token', p);\n" +
-        "                if (!g || !t) throw new Error('step2 missing');\n" +
-        "                step2Sent = true;\n" +
-        "                if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }\n" +
-        "                _emit('STATUS', 'OUO Step 2: Getting Destination...');\n" +
-        "                _emit('STEP2');\n" +
-        "                setTimeout(function(){\n" +
-        "                    N(g.getAttribute('action'), { '_token': t, 'x-token': V('x-token', p) });\n" +
-        "                }, 350 + Math.floor(Math.random() * 350));\n" +
-        "            }).catch(function(){\n" +
-        "                step1Running = false;\n" +
-        "                _emit('STATUS', 'Step 1 retry -> submitting form...');\n" +
-        "                try { HTMLFormElement.prototype.submit.call(f1); } catch(ex){}\n" +
-        "            });\n" +
+        "            if (b1 && (b1.disabled || b1.classList.contains('disabled')) && elapsed < 4000) {\n" +
+        "                return;\n" +
+        "            }\n" +
+        "            var hasTsWidget = !!q('.cf-turnstile, input[name=\"cf-turnstile-response\"], #x-token', f1);\n" +
+        "            var xEl = D('x-token');\n" +
+        "            var tsVal = V('cf-turnstile-response', f1) || '';\n" +
+        "            var tok = (xEl && xEl.value) || tsVal || '';\n" +
+        "            if (hasTsWidget && (!tok || tok.length < 10)) {\n" +
+        "                if (!waitCapLogged) { waitCapLogged = true; _emit('STATUS', 'OUO Step 1: Waiting Turnstile...'); }\n" +
+        "                return;\n" +
+        "            }\n" +
+        "            if (xEl && !xEl.value && tsVal) { xEl.value = tsVal; }\n" +
+        "            if (b1) { b1.classList.remove('disabled'); b1.disabled = false; }\n" +
+        "            step1Sent = true;\n" +
+        "            if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }\n" +
+        "            _emit('STATUS', 'OUO Step 1: Clicking Continue...');\n" +
+        "            setTimeout(function(){\n" +
+        "                clickButtonAndSubmit(b1, f1);\n" +
+        "            }, 300 + Math.floor(Math.random() * 350));\n" +
         "        } catch(e){}\n" +
         "    }\n" +
         "\n" +
         "    pollFlow();\n" +
-        "    pollTimer = setInterval(pollFlow, 400);\n" +
+        "    pollTimer = setInterval(pollFlow, 350);\n" +
         "})();";
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -530,13 +534,9 @@ public class MainActivity extends AppCompatActivity {
                 String host = request.getUrl().getHost();
                 if (host == null) return super.shouldInterceptRequest(view, request);
                 host = host.toLowerCase();
-                if (host.equals("pagead2.googlesyndication.com") || host.endsWith(".googlesyndication.com")) {
-                    Map<String, String> hdrs = new HashMap<>();
-                    hdrs.put("Access-Control-Allow-Origin", "*");
-                    byte[] js = "(function(){window.adsbygoogle=window.adsbygoogle||[];})();".getBytes(StandardCharsets.UTF_8);
-                    return new WebResourceResponse("application/javascript", "UTF-8", 200, "OK", hdrs, new ByteArrayInputStream(js));
-                }
-                if (isInterceptAdHost(host, lower)) {
+                boolean isOuoPhase = !isStep2Submitted;
+                boolean blockHere = isInterceptAdHost(host, lower) || (isOuoPhase && !isAllowedOuoSubresourceHost(host));
+                if (blockHere) {
                     Map<String, String> hdrs = new HashMap<>();
                     hdrs.put("Access-Control-Allow-Origin", "*");
                     String accept = "";
@@ -547,7 +547,12 @@ public class MainActivity extends AppCompatActivity {
                     if (accept.contains("text/html")) {
                         return new WebResourceResponse("text/html", "UTF-8", 200, "OK", hdrs, new ByteArrayInputStream(new byte[0]));
                     }
-                    byte[] okJs = "/* ok */".getBytes(StandardCharsets.UTF_8);
+                    if (lower.endsWith(".css") || accept.contains("text/css")) {
+                        return new WebResourceResponse("text/css", "UTF-8", 200, "OK", hdrs, new ByteArrayInputStream(new byte[0]));
+                    }
+                    byte[] okJs = (host.contains("googlesyndication.com"))
+                        ? "(function(){window.adsbygoogle=window.adsbygoogle||[];})();".getBytes(StandardCharsets.UTF_8)
+                        : "/* ok */".getBytes(StandardCharsets.UTF_8);
                     return new WebResourceResponse("application/javascript", "UTF-8", 200, "OK", hdrs, new ByteArrayInputStream(okJs));
                 }
                 return super.shouldInterceptRequest(view, request);
@@ -707,9 +712,37 @@ public class MainActivity extends AppCompatActivity {
         return host.equals(domain) || host.endsWith("." + domain);
     }
 
+    private boolean isAllowedOuoSubresourceHost(String host) {
+        if (host == null || host.isEmpty()) return false;
+        return isHostOrSubdomain(host, "ouo.io") ||
+               isHostOrSubdomain(host, "ouo.press") ||
+               isHostOrSubdomain(host, "adsco.re") ||
+               isHostOrSubdomain(host, "adscore.com") ||
+               isHostOrSubdomain(host, "cloudflare.com") ||
+               isHostOrSubdomain(host, "cloudflareinsights.com") ||
+               isHostOrSubdomain(host, "fonts.googleapis.com") ||
+               isHostOrSubdomain(host, "fonts.gstatic.com") ||
+               isHostOrSubdomain(host, "googletagmanager.com") ||
+               isHostOrSubdomain(host, "google-analytics.com") ||
+               isHostOrSubdomain(host, "analytics.google.com") ||
+               isHostOrSubdomain(host, "recaptcha.net") ||
+               isHostOrSubdomain(host, "hcaptcha.com") ||
+               host.equals("www.google.com") ||
+               host.equals("www.gstatic.com") ||
+               isHostOrSubdomain(host, "gstatic.com");
+    }
+
     private boolean isInterceptAdHost(String host, String lowerUrl) {
         if (host == null || host.isEmpty()) return false;
-        if (isHostOrSubdomain(host, "omg10.com") ||
+        if (isHostOrSubdomain(host, "weedsyearday.com") ||
+            isHostOrSubdomain(host, "pubadx.one") ||
+            isHostOrSubdomain(host, "srvqk.com") ||
+            isHostOrSubdomain(host, "displayvertising.com") ||
+            isHostOrSubdomain(host, "hifrqtlxje.com") ||
+            isHostOrSubdomain(host, "xyowqtdc.com") ||
+            isHostOrSubdomain(host, "runative-syndicate.com") ||
+            isHostOrSubdomain(host, "googlesyndication.com") ||
+            isHostOrSubdomain(host, "omg10.com") ||
             isHostOrSubdomain(host, "popads.net") ||
             isHostOrSubdomain(host, "adsterra.com") ||
             isHostOrSubdomain(host, "monetag.com") ||
@@ -729,17 +762,26 @@ public class MainActivity extends AppCompatActivity {
             isHostOrSubdomain(host, "hai8g.com")) {
             return true;
         }
-        return host.endsWith("cloudfront.net") && (lowerUrl.contains("mfjgd=") || host.startsWith("d34gjfm75zhp78."));
+        return host.endsWith("cloudfront.net") && (lowerUrl.contains("mfjgd=") || lowerUrl.contains("uwechat") || lowerUrl.contains("rwechat") || host.startsWith("d34gjfm75zhp78.") || host.startsWith("d3mzokty951c5w."));
     }
 
     private boolean isKnownRogueAdUrl(String url) {
         if (url == null) return false;
         String lower = url.toLowerCase();
         if (lower.contains("ouo.io") || lower.contains("ouo.press") ||
+            lower.contains("adsco.re") || lower.contains("adscore.com") ||
             lower.contains("cloudflare.com") || lower.contains("/cdn-cgi/")) {
             return false;
         }
-        return lower.contains("omg10.com") ||
+        return lower.contains("weedsyearday.com") ||
+               lower.contains("pubadx.one") ||
+               lower.contains("srvqk.com") ||
+               lower.contains("displayvertising.com") ||
+               lower.contains("hifrqtlxje.com") ||
+               lower.contains("xyowqtdc.com") ||
+               lower.contains("runative-syndicate.com") ||
+               lower.contains("d3mzokty951c5w.cloudfront.net") ||
+               lower.contains("omg10.com") ||
                lower.contains("popads") ||
                lower.contains("adsterra") ||
                lower.contains("monetag") ||
